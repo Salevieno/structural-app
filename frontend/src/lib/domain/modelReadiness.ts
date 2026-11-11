@@ -8,6 +8,7 @@ import type {
   StructuralSection,
   PrescribedNodalDisplacement,
 } from './model';
+import { isSectionCompatibleWithElement } from './model';
 import { findInvalidModelAssignments } from './degreesOfFreedom';
 
 export interface ModelReadinessIssue {
@@ -75,6 +76,14 @@ export const validateModelReadiness = ({
         code: 'element-section-missing',
         message: `Atribua uma seção válida ao elemento ${element.id}.`,
       });
+    } else {
+      const section = sections.find(({ id }) => id === element.sectionId);
+      if (section && !isSectionCompatibleWithElement(section, element)) {
+        issues.push({
+          code: 'element-section-dimension-mismatch',
+          message: `A seção atribuída ao elemento ${element.id} não corresponde à sua dimensão.`,
+        });
+      }
     }
   }
 

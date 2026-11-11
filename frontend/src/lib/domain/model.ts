@@ -1,13 +1,11 @@
 import type { Position3D } from '../viewport/workPlane';
 
-// Provisional UI shape only; the final model contract remains undefined.
 export interface StructuralNode {
   id: string;
   position: Position3D;
   origin?: 'user' | 'mesh';
 }
 
-// Provisional visual connection only; this does not define a finite element.
 export interface StructuralElement1D {
   type: 'line1d';
   id: string;
@@ -51,11 +49,32 @@ export interface StructuralMaterial {
   shearModulusGPa: number;
 }
 
-export interface StructuralSection {
+export interface AreaStructuralSection {
+  id: string;
+  name: string;
+  areaMm2: number;
+  thicknessMm?: never;
+}
+
+export interface ThicknessStructuralSection {
   id: string;
   name: string;
   thicknessMm: number;
+  areaMm2?: never;
 }
+
+export type StructuralSection = AreaStructuralSection | ThicknessStructuralSection;
+export type StructuralSectionKind = 'area' | 'thickness';
+
+export const getStructuralSectionKind = (section: StructuralSection): StructuralSectionKind =>
+  typeof section.areaMm2 === 'number' ? 'area' : 'thickness';
+
+export const isSectionCompatibleWithElement = (
+  section: StructuralSection,
+  element: StructuralElement,
+): boolean =>
+  (element.type === 'line1d' && getStructuralSectionKind(section) === 'area') ||
+  (element.type !== 'line1d' && getStructuralSectionKind(section) === 'thickness');
 
 export interface LoadComponents {
   Fx: number;
@@ -85,6 +104,7 @@ export interface SupportConstraints {
 }
 
 export interface StructuralNodalLoad {
+  id: string;
   nodeId: string;
   components: LoadComponents;
 }
@@ -96,12 +116,14 @@ export interface StructuralDistributedLoad {
 }
 
 export interface PrescribedNodalDisplacement {
+  id: string;
   nodeId: string;
   components: DisplacementComponents;
   activeDofs: readonly (keyof DisplacementComponents)[];
 }
 
 export interface NodalSupport {
+  id: string;
   nodeId: string;
   restraints: SupportConstraints;
 }

@@ -74,6 +74,79 @@ test('request builder makes a detached serializable snapshot with a versioned co
   assert.doesNotThrow(() => JSON.stringify(built));
 });
 
+test('request builder emits assigned elements and IDs for nodal assignments', () => {
+  const source = request('contract-shape');
+  source.model.lineElements = [{
+    type: 'line1d',
+    id: 'E1',
+    nodeIds: ['N1', 'N2'],
+    materialId: 'MAT_STEEL',
+    sectionId: 'SEC_AREA',
+  }];
+  source.model.mesh.elements = [{
+    type: 'quad4',
+    id: 'Q1',
+    nodeIds: ['N1', 'N2', 'N3', 'N4'],
+    materialId: 'MAT_STEEL',
+    sectionId: 'SEC_PLATE',
+  }];
+  source.model.sections = [
+    { id: 'SEC_AREA', name: 'Barra', areaMm2: 200 },
+    { id: 'SEC_PLATE', name: 'Chapa', thicknessMm: 10 },
+  ];
+  source.model.nodalLoads = [{
+    id: 'LOAD_1',
+    nodeId: 'N1',
+    components: { Fx: 0, Fy: -50, Fz: 0, Mx: 0, My: 0, Mz: 0 },
+  }];
+  source.model.prescribedDisplacements = [{
+    id: 'PD_1',
+    nodeId: 'N1',
+    components: { ux: 0, uy: 0, uz: 0, tx: 0, ty: 0, tz: 0 },
+    activeDofs: ['ux', 'uy'],
+  }];
+  source.model.nodalSupports = [{
+    id: 'SUPPORT_1',
+    nodeId: 'N1',
+    restraints: { ux: true, uy: true, uz: false, tx: false, ty: false, tz: false },
+  }];
+
+  const built = createAnalysisRequest(source.model, source.analysisId);
+
+  assert.deepEqual(built.model.lineElements[0], source.model.lineElements[0]);
+  assert.deepEqual(built.model.mesh.elements[0], source.model.mesh.elements[0]);
+  assert.deepEqual(built.model.sections, source.model.sections);
+  assert.equal(built.model.nodalLoads[0].id, 'LOAD_1');
+  assert.equal(built.model.prescribedDisplacements[0].id, 'PD_1');
+  assert.equal(built.model.nodalSupports[0].id, 'SUPPORT_1');
+  assert.deepEqual(Object.keys(built.model.mesh), [
+    'id',
+    'workPlane',
+    'cellSize',
+    'boundaryNodeIds',
+    'generatedNodeIds',
+    'elements',
+    'polygonArea',
+    'meshedArea',
+    'omittedArea',
+  ]);
+});
+
+test('request builder rejects incomplete element assignments and ambiguous sections', () => {
+  const missingAssignment = request('missing-assignment');
+  missingAssignment.model.lineElements = [{ type: 'line1d', id: 'E1', nodeIds: ['N1', 'N2'] }];
+  assert.throws(() => createAnalysisRequest(missingAssignment.model, missingAssignment.analysisId), /missing a material or section/);
+
+  const ambiguousSection = request('ambiguous-section');
+  ambiguousSection.model.sections = [{
+    id: 'SEC_INVALID',
+    name: 'Inválida',
+    areaMm2: 100,
+    thicknessMm: 10,
+  }];
+  assert.throws(() => createAnalysisRequest(ambiguousSection.model, ambiguousSection.analysisId), /exactly one/);
+});
+
 test('Tauri integration diagnostic invokes Rust and verifies its identifiable response', async () => {
   const transport = new FakeTauriTransport();
   const integration = createTauriIntegrationService(transport);
