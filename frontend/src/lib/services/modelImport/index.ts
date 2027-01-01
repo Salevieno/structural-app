@@ -1,4 +1,5 @@
 import type {
+  StructuralElement,
   StructuralElement1D,
   StructuralMaterial,
   StructuralMesh2D,
@@ -9,6 +10,7 @@ import type {
   PrescribedNodalDisplacement,
   NodalSupport,
 } from '../../domain/model';
+import type { StructuralSectionKind } from '../../domain/model';
 import type { WorkPlane } from '../../viewport/workPlane';
 
 export interface StructuralModelDocument {
@@ -21,12 +23,14 @@ export interface StructuralModelDocument {
   model: {
     nodes: StructuralNode[];
     lineElements: StructuralElement1D[];
-    mesh: StructuralMesh2D<StructuralQuadElement2D>;
+    elements?: StructuralElement[];
+    mesh?: StructuralMesh2D<StructuralQuadElement2D>;
     materials: StructuralMaterial[];
-    sections: StructuralSection[];
+    sections: Array<StructuralSection & { type?: StructuralSectionKind }>;
     nodalLoads: StructuralNodalLoad[];
     prescribedDisplacements: PrescribedNodalDisplacement[];
     nodalSupports: NodalSupport[];
+    activeWorkPlane?: WorkPlane;
   };
 }
 
@@ -77,10 +81,11 @@ export const parseModelFile = (payload: unknown): ModelImportOutcome => {
 
   if (candidate.model && typeof candidate.model === 'object') {
     const model = candidate.model as Record<string, unknown>;
-    const fields: Array<[string, string]> = [
+    const fields: Array<[string, string, boolean?]> = [
       ['nodes', 'array'],
       ['lineElements', 'array'],
-      ['mesh', 'object'],
+      ['elements', 'array', true],
+      ['mesh', 'object', true],
       ['materials', 'array'],
       ['sections', 'array'],
       ['nodalLoads', 'array'],
@@ -88,13 +93,37 @@ export const parseModelFile = (payload: unknown): ModelImportOutcome => {
       ['nodalSupports', 'array'],
     ];
 
-    for (const [field, expected] of fields) {
+    for (const [field, expected, optional] of fields) {
       const value = model[field];
+      if (optional && value === undefined) {
+        continue;
+      }
       if (expected === 'array' && !hasArray(value)) {
         errors.push(`O campo "model.${field}" deve ser um array.`);
       }
       if (expected === 'object' && (!value || typeof value !== 'object' || Array.isArray(value))) {
         errors.push(`O campo "model.${field}" deve ser um objeto.`);
+      }
+    }
+
+    if (hasArray(model.sections)) {
+      for (const [index, section] of model.sections.entries()) {
+        if (!section || typeof section !== 'object' || Array.isArray(section)) {
+          continue;
+        }
+        const candidateSection = section as Record<string, unknown>;
+        const type = candidateSection.type;
+        if (type !== undefined && type !== 'area' && type !== 'thickness') {
+          errors.push(`O campo "model.sections[${index}].type" deve ser "area" ou "thickness".`);
+          continue;
+        }
+        if (
+          type !== undefined &&
+          ((type === 'area' && typeof candidateSection.areaMm2 !== 'number') ||
+            (type === 'thickness' && typeof candidateSection.thicknessMm !== 'number'))
+        ) {
+          errors.push(`O tipo da seção na posição ${index} não corresponde à sua propriedade de medida.`);
+        }
       }
     }
   }

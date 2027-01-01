@@ -14,7 +14,9 @@
     StructuralSection,
     StructuralMesh2D,
     SupportConstraints,
+    StructuralSectionKind,
   } from './lib/domain/model';
+  import { getStructuralSectionKind, isSectionCompatibleWithElement } from './lib/domain/model';
   import {
     findMeshRegenerationImpact,
     getMeshGenerationBlockReason,
@@ -41,6 +43,7 @@
     type StructuralResultsDocument,
   } from './lib/services/resultsImport';
   import { createModelImportService } from './lib/services/modelImport';
+  import { createStructuralModelDocument, saveJsonFile } from './lib/services/modelExport';
   import {
     buildDeformedNodePositions,
     getResultColorScaleGradientCss,
@@ -152,7 +155,8 @@
   } = { elasticModulusGPa: '', poissonRatio: '', shearModulusGPa: '' };
   let editingMaterialId: string | undefined;
   let sectionName = '';
-  let sectionThicknessMm: NumericInput = '';
+  let sectionKind: StructuralSectionKind = 'thickness';
+  let sectionValue: NumericInput = '';
   let editingSectionId: string | undefined;
   let nodalLoadDraft: LoadDraft = { Fx: '0', Fy: '0', Fz: '0', Mx: '0', My: '0', Mz: '0' };
   let displacementDraft: DisplacementDraft = { ux: '0', uy: '0', uz: '0', tx: '0', ty: '0', tz: '0' };
@@ -190,6 +194,8 @@
   let resultsImportMessage = 'Nenhum arquivo de resultados importado.';
   let modelImportStatus: 'idle' | 'ready' | 'error' = 'idle';
   let modelImportMessage = 'Nenhum arquivo de modelo importado.';
+  let modelSaveStatus: 'idle' | 'saving' | 'ready' | 'error' = 'idle';
+  let modelSaveMessage = '';
   let analysisReadiness = validateModelReadiness({
     nodes,
     elements,
@@ -235,6 +241,18 @@
     ty: '0',
     tz: '0',
   });
+  const resetSectionDraft = (): void => {
+    editingSectionId = undefined;
+    sectionName = '';
+    sectionKind = 'thickness';
+    sectionValue = '';
+  };
+  const sectionMeasurementLabel = (section: StructuralSection): string =>
+    getStructuralSectionKind(section) === 'area'
+      ? `Área: ${section.areaMm2} mm²`
+      : `Espessura: ${section.thicknessMm} mm`;
+  const canAssignSectionToSelectedElement = (section: StructuralSection): boolean =>
+    Boolean(selectedElement && isSectionCompatibleWithElement(section, selectedElement));
 
   const toLoadDraft = (components: LoadComponents): LoadDraft => ({
     Fx: String(components.Fx),
@@ -544,6 +562,53 @@
     }
   };
 
+  const handleSaveModel = async (): Promise<void> => {
+    modelSaveStatus = 'saving';
+    modelSaveMessage = 'Escolha o local e o nome do arquivo do modelo.';
+
+    try {
+      const fileName = await saveJsonFile('modelo-estrutural.json', (selectedFileName) => {
+        const document = createStructuralModelDocument(
+          {
+            nodes,
+            lineElements: elements,
+            ...(mesh ? { mesh } : {}),
+            materials,
+            sections,
+            nodalLoads,
+            prescribedDisplacements,
+            nodalSupports,
+            activeWorkPlane: workPlane,
+          },
+          selectedFileName.replace(/\.json$/i, ''),
+        );
+        return JSON.stringify(document, null, 2);
+      });
+
+      if (!fileName) {
+        modelSaveStatus = 'idle';
+        modelSaveMessage = '';
+        return;
+      }
+
+      modelSaveStatus = 'ready';
+      modelSaveMessage = `Modelo salvo com sucesso: ${fileName}.`;
+      logger.info('model.save.completed', 'Modelo estrutural salvo em arquivo JSON', {
+        file: fileName,
+        nodeCount: nodes.length,
+        lineElementCount: elements.length,
+        meshElementCount: mesh?.elements.length ?? 0,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      modelSaveStatus = 'error';
+      modelSaveMessage = `Falha ao salvar o modelo: ${message}`;
+      logger.error('model.save.failed', 'Não foi possível salvar o modelo estrutural', {
+        error: message,
+      }, error instanceof Error ? error : new Error(message));
+    }
+  };
+
   const initializeAnalysisService = async (): Promise<void> => {
     try {
       const services = await createDefaultAnalysisService();
@@ -598,15 +663,18 @@
       sections = importedModel.sections.map((section) => ({ ...section }));
       nodalLoads = importedModel.nodalLoads.map((load) => ({
         ...load,
+        id: typeof load.id === 'string' && load.id.trim() ? load.id : `load-${crypto.randomUUID()}`,
         components: { ...load.components },
       }));
       prescribedDisplacements = importedModel.prescribedDisplacements.map((entry) => ({
         ...entry,
+        id: typeof entry.id === 'string' && entry.id.trim() ? entry.id : `displacement-${crypto.randomUUID()}`,
         components: { ...entry.components },
         activeDofs: [...entry.activeDofs],
       }));
       nodalSupports = importedModel.nodalSupports.map((support) => ({
         ...support,
+        id: typeof support.id === 'string' && support.id.trim() ? support.id : `support-${crypto.randomUUID()}`,
         restraints: { ...support.restraints },
       }));
       workPlane = importedDocument.activeWorkPlane ?? workPlane;
@@ -1017,15 +1085,15 @@
 
   const handleSaveSection = (): void => {
     const name = sectionName.trim();
-    const thicknessMm = Number(sectionThicknessMm);
+    const measurement = Number(sectionValue);
     if (
       !name ||
-      sectionThicknessMm === undefined ||
-      String(sectionThicknessMm).trim() === '' ||
-      !Number.isFinite(thicknessMm) ||
-      thicknessMm <= 0
+      sectionValue === undefined ||
+      String(sectionValue).trim() === '' ||
+      !Number.isFinite(measurement) ||
+      measurement <= 0
     ) {
-      modelFeedback = 'Informe um nome e uma espessura numérica maior que zero.';
+      modelFeedback = `Informe um nome e ${sectionKind === 'area' ? 'uma área' : 'uma espessura'} numérica maior que zero.`;
       logger.warn('model.section.save.invalid', 'Dados da seção incompletos ou inválidos');
       return;
     }
@@ -1037,27 +1105,40 @@
       logger.warn('model.section.save.duplicate', 'Nome de seção duplicado', { sectionId: duplicate.id });
       return;
     }
+    const section: StructuralSection =
+      sectionKind === 'area'
+        ? { id: editingSectionId ?? `section-${crypto.randomUUID()}`, name, areaMm2: measurement }
+        : { id: editingSectionId ?? `section-${crypto.randomUUID()}`, name, thicknessMm: measurement };
     if (editingSectionId) {
-      sections = sections.map((section) =>
-        section.id === editingSectionId ? { ...section, name, thicknessMm } : section,
+      const incompatibleAssignment = [...elements, ...(mesh?.elements ?? [])].find(
+        (element) => element.sectionId === editingSectionId && !isSectionCompatibleWithElement(section, element),
       );
+      if (incompatibleAssignment) {
+        modelFeedback = `A seção está atribuída ao elemento ${incompatibleAssignment.id}; reatribua-o antes de alterar o tipo.`;
+        logger.warn('model.section.update.incompatible', 'Tipo da seção incompatível com atribuições existentes', {
+          sectionId: editingSectionId,
+          elementId: incompatibleAssignment.id,
+        });
+        return;
+      }
+    }
+    if (editingSectionId) {
+      sections = sections.map((existing) => (existing.id === editingSectionId ? section : existing));
       modelFeedback = `Seção ${name} atualizada; atribuições existentes preservadas.`;
       logger.info('model.section.update.completed', 'Seção atualizada', { sectionId: editingSectionId, name });
     } else {
-      const section: StructuralSection = { id: `section-${crypto.randomUUID()}`, name, thicknessMm };
       sections = [...sections, section];
       modelFeedback = `Seção ${name} criada.`;
       logger.info('model.section.create.completed', 'Seção criada', { sectionId: section.id, name });
     }
-    editingSectionId = undefined;
-    sectionName = '';
-    sectionThicknessMm = '';
+    resetSectionDraft();
   };
 
   const editSection = (section: StructuralSection): void => {
     editingSectionId = section.id;
     sectionName = section.name;
-    sectionThicknessMm = String(section.thicknessMm);
+    sectionKind = getStructuralSectionKind(section);
+    sectionValue = String(sectionKind === 'area' ? section.areaMm2 : section.thicknessMm);
   };
 
   const deleteSection = (section: StructuralSection): void => {
@@ -1082,9 +1163,7 @@
       };
     }
     if (editingSectionId === section.id) {
-      editingSectionId = undefined;
-      sectionName = '';
-      sectionThicknessMm = '';
+      resetSectionDraft();
     }
     modelFeedback = `Seção ${section.name} removida; referências dos elementos foram limpas.`;
     logger.info('model.section.delete.completed', 'Seção removida e atribuições limpas', {
@@ -1119,6 +1198,14 @@
   const assignSection = (section: StructuralSection): void => {
     if (!selectedElement) {
       modelFeedback = 'Selecione um elemento 1D ou 2D para atribuir uma seção.';
+      return;
+    }
+    if (!isSectionCompatibleWithElement(section, selectedElement)) {
+      modelFeedback = `A seção selecionada não é compatível com o elemento ${selectedElement.id}.`;
+      logger.warn('model.element.section.incompatible', 'Seção incompatível com a dimensão do elemento', {
+        elementId: selectedElement.id,
+        sectionId: section.id,
+      });
       return;
     }
     if (selectedElement.type === 'line1d') {
@@ -1167,7 +1254,12 @@
       });
       return;
     }
-    const record: StructuralNodalLoad = { nodeId: selectedNode.id, components };
+    const existing = nodalLoads.find((load) => load.nodeId === selectedNode.id);
+    const record: StructuralNodalLoad = {
+      id: existing?.id ?? `load-${crypto.randomUUID()}`,
+      nodeId: selectedNode.id,
+      components,
+    };
     nodalLoads = [...nodalLoads.filter((load) => load.nodeId !== selectedNode.id), record];
     modelFeedback = `Carga concentrada aplicada a ${selectedNode.id}.`;
     logger.info('model.nodal_load.apply.completed', 'Carga concentrada aplicada ao nó', {
@@ -1213,7 +1305,13 @@
       });
       return;
     }
-    const record: PrescribedNodalDisplacement = { nodeId: selectedNode.id, components, activeDofs };
+    const existing = prescribedDisplacements.find((item) => item.nodeId === selectedNode.id);
+    const record: PrescribedNodalDisplacement = {
+      id: existing?.id ?? `displacement-${crypto.randomUUID()}`,
+      nodeId: selectedNode.id,
+      components,
+      activeDofs,
+    };
     prescribedDisplacements = [
       ...prescribedDisplacements.filter((item) => item.nodeId !== selectedNode.id),
       record,
@@ -1240,7 +1338,12 @@
       modelFeedback = 'Selecione um nó antes de aplicar um apoio.';
       return;
     }
-    const record: NodalSupport = { nodeId: selectedNode.id, restraints: { ...supportDraft } };
+    const existing = nodalSupports.find((item) => item.nodeId === selectedNode.id);
+    const record: NodalSupport = {
+      id: existing?.id ?? `support-${crypto.randomUUID()}`,
+      nodeId: selectedNode.id,
+      restraints: { ...supportDraft },
+    };
     const invalidDofs = validateSupportDegreesOfFreedom(
       record,
       meshIsCurrent ? mesh?.elements ?? [] : [],
@@ -1394,6 +1497,11 @@
     </div>
 
     <nav class="toolbar" aria-label="Ações gerais">
+      {#if appMode !== 'results'}
+        <button type="button" on:click={handleSaveModel} disabled={modelSaveStatus === 'saving'}>
+          Salvar arquivo
+        </button>
+      {/if}
       <button
         type="button"
         on:click={() => fileInput?.click()}
@@ -1707,6 +1815,11 @@
             {modelImportMessage}
           </p>
         {/if}
+        {#if modelSaveStatus !== 'idle'}
+          <p class:results-error={modelSaveStatus === 'error'} class="results-message" role="status" aria-live="polite">
+            {modelSaveMessage}
+          </p>
+        {/if}
       </section>
       <section>
         <h2>Modelo</h2>
@@ -1836,21 +1949,30 @@
       {:else if activeTool === 'sections'}
         <section aria-labelledby="sections-heading">
           <h2 id="sections-heading">Seções</h2>
-          <p class="editor-note">A espessura é informada em milímetros. A interpretação da seção permanece provisória.</p>
+          <p class="editor-note">Seções 1D usam área; seções 2D usam espessura. Cada seção contém apenas uma dessas medidas.</p>
           <form class="model-form" on:submit|preventDefault={handleSaveSection}>
             <label>Nome
               <input aria-label="Nome da seção" bind:value={sectionName} required />
             </label>
-            <label>Espessura (mm)
-              <input aria-label="Espessura da seção em milímetros" type="number" min="0" step="any" bind:value={sectionThicknessMm} required />
+            <label>Tipo de seção
+              <select aria-label="Tipo de seção" bind:value={sectionKind}>
+                <option value="area">Elemento 1D — área</option>
+                <option value="thickness">Elemento 2D — espessura</option>
+              </select>
+            </label>
+            <label>{sectionKind === 'area' ? 'Área (mm²)' : 'Espessura (mm)'}
+              <input
+                aria-label={sectionKind === 'area' ? 'Área da seção em milímetros quadrados' : 'Espessura da seção em milímetros'}
+                type="number"
+                min="0"
+                step="any"
+                bind:value={sectionValue}
+                required
+              />
             </label>
             <button type="submit">{editingSectionId ? 'Salvar seção' : 'Criar seção'}</button>
             {#if editingSectionId}
-              <button type="button" on:click={() => {
-                editingSectionId = undefined;
-                sectionName = '';
-                sectionThicknessMm = '';
-              }}>Cancelar edição</button>
+              <button type="button" on:click={resetSectionDraft}>Cancelar edição</button>
             {/if}
           </form>
           {#if sections.length === 0}
@@ -1861,10 +1983,14 @@
                 <li>
                   <div class="managed-item">
                     <strong>{section.name}</strong>
-                    <span>Espessura: {section.thicknessMm} mm</span>
+                    <span>{sectionMeasurementLabel(section)}</span>
                     <div class="item-actions">
                       <button type="button" on:click={() => editSection(section)}>Editar</button>
-                      <button type="button" on:click={() => assignSection(section)} disabled={!selectedElement}>Atribuir ao elemento selecionado</button>
+                      <button
+                        type="button"
+                        on:click={() => assignSection(section)}
+                        disabled={!canAssignSectionToSelectedElement(section)}
+                      >Atribuir ao elemento selecionado</button>
                       <button type="button" class="danger-action" on:click={() => deleteSection(section)}>Remover</button>
                     </div>
                   </div>
@@ -2010,7 +2136,7 @@
           {/if}
           {#if selectedSectionForElement}
             <div class="assignment-details" aria-label="Propriedades da seção atribuída">
-              <span>Espessura: {selectedSectionForElement.thicknessMm} mm</span>
+              <span>{sectionMeasurementLabel(selectedSectionForElement)}</span>
             </div>
           {/if}
         {:else}
