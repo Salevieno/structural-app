@@ -43,6 +43,7 @@
     type StructuralResultsDocument,
   } from './lib/services/resultsImport';
   import { createModelImportService } from './lib/services/modelImport';
+  import { createStructuralModelDocument, saveJsonFile } from './lib/services/modelExport';
   import {
     buildDeformedNodePositions,
     getResultColorScaleGradientCss,
@@ -193,6 +194,8 @@
   let resultsImportMessage = 'Nenhum arquivo de resultados importado.';
   let modelImportStatus: 'idle' | 'ready' | 'error' = 'idle';
   let modelImportMessage = 'Nenhum arquivo de modelo importado.';
+  let modelSaveStatus: 'idle' | 'saving' | 'ready' | 'error' = 'idle';
+  let modelSaveMessage = '';
   let analysisReadiness = validateModelReadiness({
     nodes,
     elements,
@@ -556,6 +559,53 @@
       const message = error instanceof Error ? error.message : String(error);
       analysisUiState = { analysisId, status: 'failed', message: `Falha na análise: ${message}` };
       logger.error('analysis.failed', 'Falha ao iniciar ou executar a análise', { analysisId }, error instanceof Error ? error : new Error(message));
+    }
+  };
+
+  const handleSaveModel = async (): Promise<void> => {
+    modelSaveStatus = 'saving';
+    modelSaveMessage = 'Escolha o local e o nome do arquivo do modelo.';
+
+    try {
+      const fileName = await saveJsonFile('modelo-estrutural.json', (selectedFileName) => {
+        const document = createStructuralModelDocument(
+          {
+            nodes,
+            lineElements: elements,
+            ...(mesh ? { mesh } : {}),
+            materials,
+            sections,
+            nodalLoads,
+            prescribedDisplacements,
+            nodalSupports,
+            activeWorkPlane: workPlane,
+          },
+          selectedFileName.replace(/\.json$/i, ''),
+        );
+        return JSON.stringify(document, null, 2);
+      });
+
+      if (!fileName) {
+        modelSaveStatus = 'idle';
+        modelSaveMessage = '';
+        return;
+      }
+
+      modelSaveStatus = 'ready';
+      modelSaveMessage = `Modelo salvo com sucesso: ${fileName}.`;
+      logger.info('model.save.completed', 'Modelo estrutural salvo em arquivo JSON', {
+        file: fileName,
+        nodeCount: nodes.length,
+        lineElementCount: elements.length,
+        meshElementCount: mesh?.elements.length ?? 0,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      modelSaveStatus = 'error';
+      modelSaveMessage = `Falha ao salvar o modelo: ${message}`;
+      logger.error('model.save.failed', 'Não foi possível salvar o modelo estrutural', {
+        error: message,
+      }, error instanceof Error ? error : new Error(message));
     }
   };
 
@@ -1447,6 +1497,11 @@
     </div>
 
     <nav class="toolbar" aria-label="Ações gerais">
+      {#if appMode !== 'results'}
+        <button type="button" on:click={handleSaveModel} disabled={modelSaveStatus === 'saving'}>
+          Salvar arquivo
+        </button>
+      {/if}
       <button
         type="button"
         on:click={() => fileInput?.click()}
@@ -1758,6 +1813,11 @@
         {#if modelImportStatus !== 'idle'}
           <p class:results-error={modelImportStatus === 'error'} class="results-message">
             {modelImportMessage}
+          </p>
+        {/if}
+        {#if modelSaveStatus !== 'idle'}
+          <p class:results-error={modelSaveStatus === 'error'} class="results-message" role="status" aria-live="polite">
+            {modelSaveMessage}
           </p>
         {/if}
       </section>
