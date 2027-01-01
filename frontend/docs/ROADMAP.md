@@ -1,41 +1,144 @@
-# Instruções do Copilot
+# Roadmap do front-end
 
-Leia o `README.md` e os documentos em `docs/` antes de implementar funcionalidades.
+Implemente e valide uma etapa por vez. Não implemente toda a aplicação em uma única alteração. Ao concluir uma etapa, pare e informe os resultados antes de iniciar a seguinte.
 
-## Regras obrigatórias
+## Etapa 0 — Preparar o ambiente e a base
+- Criar o projeto Svelte + TypeScript + Vite.
+- Ativar TypeScript estrito e verificar scripts de execução/build.
+- Criar layout vazio com áreas reservadas para toolbar, viewport, painel lateral e logs.
+- Não integrar Tauri/Rust ainda.
 
-- Use **TypeScript + Svelte + Vite** no front-end. A aplicação final será desktop via **Tauri**, com backend Rust.
-- Trabalhe somente na etapa solicitada em `docs/ROADMAP.md`. Não tente implementar toda a aplicação de uma vez.
-- Antes de alterar arquivos, informe brevemente quais arquivos pretende criar/alterar e por quê.
-- Prefira componentes pequenos, com responsabilidades claras. Separe componentes visuais, estado/serviços, domínio, viewport 3D, logging e integração.
-- Ative TypeScript estrito. Evite `any`; se precisar representar algo ainda indefinido, use `unknown` e valide explicitamente.
-- Não invente os modelos definitivos da estrutura, dos elementos, dos materiais, das seções ou dos resultados. Use tipos provisórios isolados em `src/lib/domain/` e marque-os como provisórios até o usuário fornecer os contratos.
-- Não implementar cálculo estrutural/solver no navegador. O front-end modela, valida o básico de interface e apresenta dados; o backend Rust será responsável pela análise.
-- A integração com Tauri deve ficar atrás de uma interface/serviço, nunca espalhada por componentes. Sem solver no backend, a análise precisa terminar com erro explícito e não usar resultados simulados.
-- Nunca fingir que uma análise, importação ou gravação foi concluída. Diferencie estados `idle`, `running`, `success` e `error` quando aplicável.
-- Valide resultados recebidos antes de exibi-los. No mínimo, conferir se a quantidade de nós dos resultados corresponde à quantidade de nós do modelo; trate também arquivos inválidos, dados ausentes e erros de leitura.
-- Centralize o logging e use níveis `debug`, `info`, `warn` e `error`. Logs devem incluir contexto útil e não conter dumps enormes de matrizes ou dados sensíveis.
-- Para operações importantes, registre início, conclusão e falha. Não duplique a mesma mensagem em vários níveis.
-- Use nomes de variáveis e funções claros. Comentários devem explicar decisões ou restrições, não narrar código óbvio.
-- Acessibilidade básica: botões com rótulos claros, foco de teclado visível, controles identificáveis e mensagens de erro compreensíveis.
-- Não adicionar dependências sem necessidade. Para viewport 3D, avalie uma biblioteca apropriada e explique a escolha antes de introduzi-la.
-- Não apagar ou substituir arquivos existentes sem explicar a necessidade.
-- Ao concluir uma etapa, informe: arquivos alterados, como executar, como testar e limitações conhecidas.
+**Aceite:** aplicação inicia localmente, layout renderiza e `npm run check`/build (ou scripts equivalentes) passam.
 
-## Logging
+## Etapa 1 — Logging e estrutura visual
+- Implementar logger central tipado.
+- Implementar painel de logs com filtro por nível.
+- Criar layout e navegação entre ferramentas/painéis.
+- Registrar inicialização e erros não tratados relevantes.
 
-Use a API central definida em `docs/LOGGING.md`. Evite `console.log` diretamente em componentes; exceções temporárias devem ser justificadas e removidas antes de concluir a etapa.
+**Aceite:** logs aparecem no console e painel; filtro por nível funciona; não há chamadas ad hoc de `console.*` em componentes.
 
-## Escopo visual inicial
+## Etapa 2 — Viewport 3D básico
+- Escolher e justificar biblioteca 3D.
+- Renderizar grid e eixos.
+- Implementar orbit/pan/zoom e vistas predefinidas.
+- Configurar espaçamento do grid e snap-to-grid.
+- Documentar os controles de interação.
 
-A interface deve acomodar:
-- árvore/painel do modelo;
-- ferramentas para nós, elementos, malha, materiais, seções, cargas e apoios;
-- viewport 3D com navegação, vistas predefinidas, grid configurável e snap-to-grid;
-- painel de propriedades/contexto;
-- análise e importação de resultados em etapas futuras;
-- painel de logs/diagnósticos.
+**Aceite:** navegação funciona; grid ajusta; snap altera as posições calculadas no plano de trabalho ativo; mudança de configuração é registrada.
 
-## Ao encontrar ambiguidades
+## Etapa 3 — Nós e seleção
+- Criar nós por clique no viewport, com plano de trabalho ativo.
+- Mostrar nós e selecionar nós/elementos.
+- Criar realce de seleção e painel de propriedades básico.
+- Definir feedback para duplicatas sem impor tolerância de engenharia não aprovada.
 
-Não faça suposições silenciosas sobre regras de engenharia ou contratos de dados. Isole a decisão, registre a dúvida e peça esclarecimento quando a ambiguidade impedir uma implementação correta.
+**Aceite:** criar/selecionar nós funciona em vistas relevantes; posições respeitam plano de trabalho e snap; logs registram operações sem spam.
+
+## Etapa 4 — Modelo visual e elementos
+- Definir tipos provisórios isolados.
+- Criar elementos 1D conectando dois nós escolhidos pelo usuário.
+- Preparar a arquitetura para elementos de malha 2D gerados automaticamente, sem inventar algoritmos/formulações não especificados.
+- Mostrar conectividade e estado de seleção.
+
+**Aceite:** conectividade visível e dados não ficam duplicados em componentes.
+
+## Etapa 5 — Materiais, seções, cargas e apoios
+- CRUD de materiais e seções com campos provisórios claramente identificados.
+- Atribuir materiais/seções a elementos.
+- Aplicar cargas concentradas, deslocamentos prescritos e apoios a nós.
+- Aplicar cargas distribuídas a elementos.
+- Mostrar atribuições na viewport e/ou painel.
+
+**Aceite:** atribuições mantêm referências coerentes ao selecionar/editar/remover itens; campos ainda não definidos ficam explicitamente provisórios.
+
+## Etapa 6 — Validação de prontidão
+- Criar validador central de completude.
+- Exigir nós, elementos e uma malha.
+- Exigir material e seção válidos em todos os elementos.
+- Exigir pelo menos um apoio aplicado a um nó existente.
+- Apresentar todos os problemas encontrados.
+
+**Aceite:** botão habilita/desabilita conforme o modelo e os problemas são explicados; nenhuma análise real é simulada como concluída. Cargas não fazem parte da condição de completude definida para esta etapa. Antes da geração de malha, a análise pode permanecer bloqueada com diagnóstico explícito.
+
+## Etapa 7 — Geração de malha 2D e regras de graus de liberdade
+- O contorno é formado por todos os nós criados manualmente; a ordem de criação não importa. Ordenar os pontos angularmente ao redor do centroide, corrigir a orientação para anti-horária e iniciar pelo ponto inferior esquerdo. Como a ordenação não consegue determinar a borda côncava com segurança sem conectividade explícita, aceitar apenas contornos convexos e informar claramente quando o conjunto de pontos for côncavo ou inválido. O fechamento é implícito. Elementos 1D não definem o contorno.
+- Desabilitar a geração quando faltarem requisitos básicos para formar pelo menos uma célula, exibindo junto ao botão o motivo específico e atualizando-o conforme nós, plano e espaçamento mudem.
+- A malha usa o plano de trabalho ativo e o espaçamento do grid como tamanho das células.
+- Implementar geração automática de malha cartesiana a partir de um único contorno 2D: polígono simples, fechado, planar, sem furos ou regiões múltiplas.
+- Nesta versão, gerar apenas elementos quadriláteros de 4 nós.
+- Ordem dos nós de cada quadrilátero: anti-horária, começando no canto inferior esquerdo: 1 inferior esquerdo, 2 inferior direito, 3 superior direito, 4 superior esquerdo.
+- Incluir apenas células inteiramente contidas no polígono. Não basta verificar se os quatro vértices estão dentro: a célula inteira deve estar contida, inclusive em regiões côncavas.
+- Detectar e informar quando a malha gerar zero elementos ou quando regiões estreitas do contorno forem omitidas pela regra de inclusão.
+- Manter os elementos 1D distintos dos elementos 2D da malha. O usuário cria elementos 1D selecionando dois nós; esses nós podem ser do contorno ou nós internos produzidos pela malha.
+- Não fixar seis graus de liberdade em todos os nós. Os graus de liberdade disponíveis pertencem ao modelo/nó e são definidos por uma regra central de domínio; cada tipo de elemento contribui rigidez apenas aos graus de liberdade que possui.
+- Provisoriamente, quadriláteros no plano XY disponibilizam ux/uy; no XZ, ux/uz; no YZ, uy/uz. Elementos 1D visuais não definem graus de liberdade nesta etapa. Revisar esses conjuntos quando os tipos/formulações dos elementos forem definidos.
+- Deslocamentos prescritos precisam indicar explicitamente quais componentes estão ativos para distinguir uma atribuição de valor zero de uma componente não atribuída.
+- Uma carga/deslocamento em um grau de liberdade globalmente válido não deve ser rejeitada só porque um dos elementos conectados não possui rigidez nesse grau de liberdade. Rejeitar atribuições a graus de liberdade inválidos para o nó/modelo, com mensagem clara; nunca ignorar silenciosamente uma atribuição.
+- Não tentar resolver nesta etapa mecanismos ou singularidades da matriz global. Registrar como limitação: graus de liberdade sem rigidez global e modelos instáveis precisam ser detectados/diagnosticados pelo backend numérico.
+- Projetar tipos e interfaces para permitir adicionar futuramente quadriláteros de 8 nós (cantos + meios das arestas) e 9 nós (cantos + meios das arestas + nó interno), sem implementá-los agora.
+- Regenerar a malha não pode apagar silenciosamente elementos 1D, cargas, apoios ou atribuições que dependam de nós/elementos removidos. Se houver dependências afetadas, bloquear a operação ou pedir confirmação explícita e explicar o impacto.
+- Adicionar testes automatizados para ordenação dos nós, células dentro/fora de polígonos convexos e côncavos, malha vazia, e preservação/detecção de dependências ao regenerar.
+
+**Aceite:** contorno válido gera quadriláteros de 4 nós com conectividade e orientação consistentes; casos inválidos ou sem células geram diagnóstico claro; elementos 1D continuam distintos; graus de liberdade e atribuições são validados centralmente; `npm run check`, build e testes relevantes passam.
+
+## Etapa 8 — Contrato de análise e integração Tauri
+- Configurar Tauri 2, caminhos de build/dev do Vite e capability da janela principal.
+- Expor `backend_diagnostic` e `run_analysis` como comandos IPC registrados.
+- Chamar os comandos por serviços TypeScript, verificar o marcador de diagnóstico e validar resultados antes de atualizar a interface.
+- Mostrar falhas de transporte/processamento sem converter respostas inválidas em sucesso; não usar análise simulada como resultado estrutural.
+- Não espalhar chamadas Tauri pelos componentes.
+
+**Limitação desta etapa:** o solver estrutural ainda não está implementado. `run_analysis` devolve um resultado mock, que não é uma análise real. Progresso e cancelamento ficam indisponíveis até serem suportados pelo backend. O snapshot e os tipos de modelo continuam provisórios.
+
+**Aceite:** diagnóstico real via Tauri confirma a conectividade; adaptador invoca `run_analysis` e valida o documento de resultados; nenhuma conclusão simulada é apresentada como resultado estrutural real.
+
+## Etapa 9 — Importação e validação de resultados
+- Implementar seleção/leitura de arquivo.
+- Separar parsing, validação e atualização de estado.
+- Conferir quantidade de nós e, quando possível, IDs/identidade do modelo.
+- Preservar resultados anteriores se a nova importação falhar.
+
+**Aceite:** arquivos válidos são aceitos; arquivos inválidos geram diagnóstico compreensível e logs estruturados.
+
+## Etapa 10 — Visualização de resultados
+- Mostrar deformada, deslocamentos/rotações, reações e resultados por elemento conforme contrato real.
+- Implementar escala de cores, legenda e controles de exibição.
+- Diferenciar geometria original e deformada.
+
+**Aceite:** visualizações são vinculadas a resultados validados; dados de demonstração têm marcação explícita.
+
+## Etapa 11 — Feedback visual de atribuições e ações do modelo
+- Elementos sem material ou seção devem ter indicação visual evidente; distinguir os dois tipos de pendência e atualizar a aparência após a atribuição.
+- Cargas concentradas nodais: setas vermelhas.
+- Momentos nodais: símbolo distinto, preferencialmente seta curva ou par de setas.
+- Deslocamentos prescritos: setas ciano ou outra cor claramente diferente das cargas.
+- Cargas distribuídas: símbolos/setas distribuídos ao longo dos elementos.
+- Apoios: símbolos convencionais nos nós, coerentes com os graus de liberdade restringidos.
+- Centralizar cores, símbolos e legenda; não depender apenas da cor para comunicar o significado.
+- Não produzir logs a cada quadro de renderização.
+
+**Aceite:** cada tipo de atribuição pode ser identificado na viewport e/ou legenda; a visualização acompanha alterações no modelo; logs não são gerados continuamente durante a renderização.
+
+## Etapa 12 — Empacotamento desktop
+- O host Tauri 2, os comandos IPC e os caminhos frontend/backend já estão configurados na Etapa 8.
+- Finalizar/validar os formatos de empacotamento para Windows primeiro, expandindo depois conforme necessidade.
+- Documentar pré-requisitos nativos e distribuição.
+
+**Aceite:** instalador desktop para a plataforma alvo é gerado; erros de integração são logados; instruções de build estão documentadas.
+
+## Regra de conclusão de cada etapa
+
+Ao finalizar, informar:
+- arquivos criados/alterados;
+- comandos para executar;
+- testes realizados e resultado;
+- limitações/decisões pendentes;
+- confirmação explícita de que a próxima etapa ainda não foi iniciada.
+
+## Regras gerais
+- Antes de editar, inspecionar o código atual e respeitar as decisões e convenções já implementadas.
+- Não substituir funcionalidades existentes por versões simplificadas sem justificativa.
+- Não implementar etapas futuras antecipadamente.
+- Se uma decisão indispensável não estiver especificada, explicar a lacuna e fazer a menor alteração segura; não inventar requisitos de engenharia.
+- Manter o modelo de domínio separado dos componentes visuais, com uma única fonte de verdade para nós, elementos, graus de liberdade e atribuições.

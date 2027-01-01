@@ -10,7 +10,6 @@
     StructuralMaterial,
     StructuralNode,
     StructuralNodalLoad,
-    StructuralQuadElement2D,
     StructuralSection,
     StructuralMesh2D,
     SupportConstraints,
@@ -747,42 +746,6 @@
       logger.error('results.import.exception', 'Erro inesperado na importação de resultados', {
         file: file.name,
       }, error instanceof Error ? error : new Error(message));
-    }
-  };
-
-  const handleModelFileSelection = async (event: Event): Promise<void> => {
-    const input = event.currentTarget;
-    if (!(input instanceof HTMLInputElement)) {
-      return;
-    }
-
-    const file = input.files?.[0];
-    if (!file) {
-      return;
-    }
-
-    try {
-      await applyImportedModel(file);
-    } finally {
-      input.value = '';
-    }
-  };
-
-  const handleResultsFileSelection = async (event: Event): Promise<void> => {
-    const input = event.currentTarget;
-    if (!(input instanceof HTMLInputElement)) {
-      return;
-    }
-
-    const file = input.files?.[0];
-    if (!file) {
-      return;
-    }
-
-    try {
-      await applyImportedResults(file);
-    } finally {
-      input.value = '';
     }
   };
 

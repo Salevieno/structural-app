@@ -1,7 +1,9 @@
 # Contrato JSON — Front-end ↔ Backend
 
+> **Estado atual:** este documento descreve o contrato **planejado** (Etapa 1 do `ROADMAP.md`), ainda não implementado. O formato em uso hoje é o definido por `frontend/src/lib/services/analysis/contracts.ts` (solicitação: `contractVersion: 1`, `analysisId`, `model`) e `frontend/src/lib/services/resultsImport/index.ts` (resultado: `schema: "structural-results"`, `version: 1`). Veja os exemplos em `backend/input.json` e `frontend/docs/structural-results-example.json`.
+
 ## 1. Regra única
-Este é o contrato externo oficial. JSON usa **camelCase**, igual ao front-end. Rust pode usar `snake_case` internamente com `#[serde(rename_all = "camelCase")]`. Não manter dois contratos.
+Este é o contrato externo de referência. JSON usa **camelCase**, igual ao front-end. Rust pode usar `snake_case` internamente com `#[serde(rename_all = "camelCase")]`. Não manter dois contratos.
 
 UTF-8; IDs string opacos e estáveis; números finitos; campo ausente não equivale a zero; não incluir estado visual da UI. `contractVersion` identifica a versão. Mudanças incompatíveis exigem revisão de versão e atualização coordenada.
 

@@ -1,95 +1,36 @@
-# Padrão de logging
+# Decisões arquiteturais iniciais
 
-## Objetivo
+## D-001 — Aplicação desktop única
+**Decisão:** a meta é uma única aplicação desktop. Front-end e backend são partes da mesma aplicação, não dois produtos independentes nem necessariamente dois servidores.
 
-Logs consistentes e úteis para entender o que acontece em todas as operações. Centralizar a API em `src/lib/logging/`; não espalhar chamadas diretas a `console.*` pela aplicação.
+**Motivo:** interface rica com acesso local e núcleo numérico em Rust.
 
-## Níveis
+## D-002 — Tecnologias
+**Decisão inicial:** Svelte + TypeScript + Vite no front-end; Tauri para desktop/IPC; Rust para núcleo de domínio e análise; CHOLMOD como primeira opção de solver esparso.
 
-- `debug`: detalhes de desenvolvimento, decisões de interação e dados resumidos.
-- `info`: início/fim de operações relevantes e mudanças normais de estado.
-- `warn`: entrada suspeita, ação bloqueada, configuração incomum ou recuperação possível.
-- `error`: operação que falhou e exige atenção.
+**Observação:** a integração com CHOLMOD pertence ao backend, não ao front-end. Dependências e licenças devem ser auditadas antes de distribuição.
 
-Não usar `error` para validações esperadas que o usuário pode corrigir; em geral, `warn` ou resultado de validação é mais apropriado.
+## D-003 — Sem banco de dados no início
+**Decisão:** não adicionar banco de dados nem servidor remoto sem uma necessidade concreta. Arquivos locais serão considerados para projetos/resultados quando seus formatos forem definidos.
 
-## Formato
+## D-004 — Serviços desacoplados da tecnologia de comunicação
+**Decisão:** os componentes usam interfaces de serviço; a análise no aplicativo desktop usa Tauri IPC. Um modo simulado não pode produzir um resultado que pareça análise estrutural concluída.
 
-Cada entrada deve ser um objeto estruturado, preferencialmente com:
+## D-005 — Contratos de engenharia não presumidos
+**Decisão:** os formatos definitivos de modelo, DOFs, materiais, seções, cargas, apoios e resultados serão definidos pelo usuário. O front-end não deve fixar prematuramente unidades, sinais ou formulações.
 
-```ts
-type LogLevel = "debug" | "info" | "warn" | "error";
+## D-006 — Logging centralizado
+**Decisão:** todos os fluxos importantes usam uma API central com níveis debug/info/warn/error, eventos estáveis e contexto estruturado.
 
-interface LogEntry {
-  timestamp: string;        // ISO 8601
-  level: LogLevel;
-  event: string;             // nome estável, ex.: "model.node.create"
-  message: string;           // texto legível
-  context?: Record<string, unknown>;
-  correlationId?: string;    // relaciona eventos de uma operação
-  error?: {
-    name?: string;
-    message: string;
-    stack?: string;
-  };
-}
-```
+## D-007 — Análise não executada no front-end
+**Decisão:** o front-end não implementa solver FEM. Pode fazer validação de completude para experiência do usuário, mas o backend permanece responsável pela análise e validações técnicas.
 
-O formato pode evoluir, mas mantenha os campos comuns e use nomes de evento estáveis.
+## D-008 — Validação de resultados
+**Decisão:** a quantidade de nós dos resultados deve corresponder à quantidade de nós do modelo. Quando o contrato estiver definido, também verificar identidade/IDs e metadados, pois contagens iguais não garantem que os resultados pertençam ao modelo atual.
 
-## API central
+## D-009 — Biblioteca de viewport 3D
+**Decisão:** usar Three.js diretamente no componente Svelte do viewport e `OrbitControls` para navegação.
 
-Criar uma API pequena, por exemplo:
+**Motivo:** Three.js oferece controle explícito sobre câmera, grid, eixos e projeção de posições em planos de trabalho. A integração direta evita adicionar uma camada de componentes/framework 3D antes de haver necessidades de domínio que a justifiquem.
 
-```ts
-logger.debug("viewport.grid.changed", "Espaçamento do grid alterado", {
-  spacing: 1
-});
-
-logger.info("model.node.create", "Nó criado", {
-  nodeId: "temporary-id",
-  position: { x: 0, y: 0, z: 0 }
-});
-
-logger.warn("analysis.start.blocked", "Análise bloqueada por validação", {
-  issueCount: 3
-});
-
-logger.error("results.import.failed", "Falha ao importar resultados", {
-  fileName: "results.json"
-}, error);
-```
-
-A assinatura final pode variar, mas deve ser consistente e tipada. Os exemplos usam IDs fictícios e não definem o contrato de domínio.
-
-## Destinos
-
-Na fase inicial:
-- console de desenvolvimento;
-- painel de logs dentro da aplicação, com filtro por nível e busca textual quando implementado.
-
-A integração desktop poderá encaminhar logs para arquivo local em etapa posterior. Não presumir que `console` será persistido automaticamente em arquivo.
-
-## Regras
-
-- Registrar início, conclusão e falha de operações demoradas/importantes.
-- Incluir contexto útil: ferramenta, ID do item, quantidade de itens, duração, nome do arquivo, etapa.
-- Em falhas, preservar mensagem e stack quando disponível.
-- Evitar registrar matrizes grandes, buffers, modelos inteiros ou milhares de eventos repetitivos.
-- Para ações em lote, registrar um resumo e, quando necessário, contagens de sucesso/falha.
-- Não emitir o mesmo erro em cada camada. A camada que consegue tratar a falha deve registrar ou propagar; evitar logs duplicados.
-- Não engolir erros silenciosamente.
-- A UI deve separar mensagem amigável de detalhes técnicos.
-- Em produção, permitir reduzir logs `debug`; não remover os níveis `info`, `warn` e `error`.
-
-## Eventos iniciais sugeridos
-
-- `app.started`
-- `viewport.camera.changed`
-- `viewport.grid.changed`
-- `viewport.snap.changed`
-- `model.node.create.started`, `model.node.create.completed`, `model.node.create.failed`
-- `model.selection.changed`
-- `model.validation.completed`
-- `analysis.start.requested`, `analysis.start.blocked`, `analysis.started`, `analysis.completed`, `analysis.failed`
-- `results.import.started`, `results.import.validation_failed`, `results.import.completed`, `results.import.failed`
+**Convenções iniciais:** Z é o eixo vertical; o plano XY é o plano de trabalho inicial. O viewport permite alternar entre XY, XZ e YZ. A prévia de posição não cria nós; a criação pertence à etapa seguinte.

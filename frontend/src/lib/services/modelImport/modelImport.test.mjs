@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { isMeshCurrent } from '../../domain/cartesianMesh.ts';
 import { createModelImportService, parseModelFile } from './index.ts';
 import {
   createStructuralModelDocument,
@@ -160,4 +162,16 @@ test('ensures saved filenames use the JSON extension', () => {
   assert.equal(ensureJsonFileExtension('modelo'), 'modelo.json');
   assert.equal(ensureJsonFileExtension('C:\\modelos\\estrutura.JSON'), 'C:\\modelos\\estrutura.JSON');
   assert.equal(ensureJsonFileExtension('C:\\modelos\\estrutura.txt'), 'C:\\modelos\\estrutura.json');
+});
+
+test('the documented example model can be imported and has an up-to-date mesh', async () => {
+  const example = JSON.parse(
+    await readFile(new URL('../../../../docs/structural-model-example.json', import.meta.url), 'utf8'),
+  );
+  const outcome = parseModelFile(example);
+
+  assert.deepEqual(outcome.errors, []);
+  const { mesh, nodes } = outcome.data.model;
+  const contourNodes = nodes.filter((node) => node.origin !== 'mesh');
+  assert.equal(isMeshCurrent(mesh, contourNodes, mesh.cellSize, outcome.data.activeWorkPlane), true);
 });

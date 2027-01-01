@@ -7,9 +7,9 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "tauri": "cd ..\\backend && ..\\frontend\\node_modules\\.bin\\tauri",
+    "tauri": "cd ../backend && tauri",
     "check": "svelte-check --tsconfig ./tsconfig.app.json",
-    "test": "node --test src/lib/domain/cartesianMesh.test.mjs src/lib/domain/degreesOfFreedom.test.mjs src/lib/services/analysis/analysisService.test.mjs src/lib/services/modelImport/modelImport.test.mjs src/lib/services/resultsImport/resultsImport.test.mjs"
+    "test": "node --test \"src/**/*.test.mjs\""
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^5.0.0",

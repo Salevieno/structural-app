@@ -1,4 +1,41 @@
+# Rust / Tauri
 /backend/target/
 /backend/gen/schemas/
-/frontend/node_modules/
+
+# Node / Vite
+node_modules/
 /frontend/dist/
+*.tsbuildinfo
+
+# Logs and temporary files
+*.log
+*.tmp
+*.bak
+*.swp
+*~
+
+# Local environment
+.env
+.env.*
+!.env.example
+
+# Visual Studio Code (shared settings stay versioned)
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+
+# Other IDEs
+.idea/
+*.iml
+
+# AI tools: local state only (AGENTS.md and CLAUDE.md are shared)
+.claude/settings.local.json
+CLAUDE.local.md
+.github/modernize/
+
+# Operating systems
+.DS_Store
+Thumbs.db
+desktop.ini
