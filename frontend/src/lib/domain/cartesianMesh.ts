@@ -1,5 +1,4 @@
 import type {
-  DisplacementComponents,
   LoadComponents,
   NodalSupport,
   PrescribedNodalDisplacement,

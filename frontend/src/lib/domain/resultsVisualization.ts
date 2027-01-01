@@ -40,14 +40,6 @@ const toNumeric = (value: number | undefined): number => (
   Number.isFinite(value ?? Number.NaN) ? Number(value ?? 0) : 0
 );
 
-const normalizeDisplacementEntry = (
-  entry: ResultMagnitudeSource | undefined,
-): ResultMagnitudeSource => ({
-  uxMm: toNumeric(entry?.uxMm),
-  uyMm: toNumeric(entry?.uyMm),
-  uzMm: toNumeric(entry?.uzMm),
-});
-
 export const getResultDisplacementMagnitudeMm = (
   entry: ResultMagnitudeSource | undefined,
   metric: ResultDisplayMetric = 'total',
@@ -135,55 +127,6 @@ export const getResultColorScaleGradientCss = (): string => {
     .join(', ');
 
   return `linear-gradient(to right, ${stops})`;
-};
-
-export const getResultMetricMaximum = (
-  results: {
-    displacements?: Array<ResultMagnitudeSource & { nodeId?: string }>;
-    nodes?: Array<{
-      nodeId?: string;
-      uxMm?: number | undefined;
-      uyMm?: number | undefined;
-      uzMm?: number | undefined;
-      displacement?: ResultMagnitudeSource;
-    }>;
-  } | undefined,
-  metric: ResultDisplayMetric = 'total',
-): number => {
-  if (!results) {
-    return 1;
-  }
-
-  const candidates: number[] = [];
-
-  for (const entry of [...(results.displacements ?? []), ...(results.nodes ?? [])]) {
-    const rawEntry = entry as Record<string, unknown>;
-    const displacementEntry = rawEntry.displacement && typeof rawEntry.displacement === 'object'
-      ? rawEntry.displacement as Record<string, unknown>
-      : undefined;
-
-    const displacement: ResultMagnitudeSource = {
-      uxMm: typeof rawEntry.uxMm === 'number'
-        ? rawEntry.uxMm
-        : typeof displacementEntry?.uxMm === 'number'
-          ? displacementEntry.uxMm
-          : undefined,
-      uyMm: typeof rawEntry.uyMm === 'number'
-        ? rawEntry.uyMm
-        : typeof displacementEntry?.uyMm === 'number'
-          ? displacementEntry.uyMm
-          : undefined,
-      uzMm: typeof rawEntry.uzMm === 'number'
-        ? rawEntry.uzMm
-        : typeof displacementEntry?.uzMm === 'number'
-          ? displacementEntry.uzMm
-          : undefined,
-    };
-
-    candidates.push(getResultDisplacementMagnitudeMm(displacement, metric));
-  }
-
-  return candidates.length > 0 ? Math.max(...candidates, 1) : 1;
 };
 
 export const resolveResultDisplayScale = (maxDisplacementMm?: number): number => {

@@ -58,42 +58,34 @@ Separar validação de formato (JSON/tipos/campos) de validação de engenharia 
 
 ## Comunicação com o front-end
 
-A referência oficial é [`docs/DATA_CONTRACTS.md`](docs/DATA_CONTRACTS.md). JSON usa **camelCase**, pois essa é a convenção do front-end. Rust pode usar `snake_case` internamente com Serde (`rename_all = "camelCase"`).
+O contrato planejado está em [`docs/DATA_CONTRACTS.md`](docs/DATA_CONTRACTS.md); o documento indica no início o formato realmente em uso. JSON usa **camelCase**, pois essa é a convenção do front-end. Rust pode usar `snake_case` internamente com Serde (`rename_all = "camelCase"`).
 
-Envelope comum: `contractVersion`, `requestId`, `operation`, `payload`. A resposta repete versão e ID e contém `status`, `result`, `errors` e `warnings`. Não mantenha contratos paralelos camelCase/snake_case. Se o estado interno do front-end divergir, crie um adaptador explícito na fronteira.
+Envelope planejado: `contractVersion`, `requestId`, `operation`, `payload`. A resposta repete versão e ID e contém `status`, `result`, `errors` e `warnings`. Não mantenha contratos paralelos camelCase/snake_case. Se o estado interno do front-end divergir, crie um adaptador explícito na fronteira.
 
-## Organização inicial
+## Organização atual
 
 ```text
 backend/
 ├── Cargo.toml
-├── README.md
+├── build.rs
+├── tauri.conf.json          # janela, build e empacotamento
+├── capabilities/            # permissões da janela principal
+├── icons/
+├── input.json               # exemplo de solicitação, usado nos testes
 ├── src/
-│   ├── main.rs
-│   ├── lib.rs
-│   ├── protocol.rs
-│   ├── structure.rs
-│   ├── elements.rs
-│   ├── assembly.rs
-│   ├── solver.rs
-│   ├── analysis.rs
-│   └── error.rs
-├── tests/
-│   └── fixtures/
+│   ├── main.rs              # inicia a aplicação Tauri
+│   ├── lib.rs               # comandos IPC, resultado mock e testes
+│   ├── structure.rs, structure/   # esqueleto: nós, elementos, materiais, seções, cargas, apoios
+│   ├── elements.rs, elements/     # esqueleto: treliça, chapa e viga
+│   ├── assembly.rs, assembly/     # esqueleto: mapa de DOFs, rigidez e vetor de cargas
+│   ├── solver.rs, solver/         # esqueleto: solver linear
+│   └── analysis.rs, analysis/     # esqueleto: orquestração e resultados
 └── docs/
-    ├── BACKEND_SPEC.md
-    ├── DATA_CONTRACTS.md
-    ├── ARCHITECTURE.md
-    ├── ROADMAP.md
-    ├── TESTING.md
-    └── DECISIONS.md
 ```
 
-Não crie arquivos vazios para antecipar arquitetura. Quando um módulo crescer, ele poderá declarar submódulos usando `structure.rs` + diretório `structure/`, por exemplo. `mod.rs` não é obrigatório.
+Os arquivos marcados como esqueleto estão **vazios de propósito**: servem de referência para a organização planejada em [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). Eles ainda não são declarados em `lib.rs` e, portanto, não são compilados. Preencha e declare cada módulo na etapa do [`docs/ROADMAP.md`](docs/ROADMAP.md) que o utilizar. Os módulos `protocol` e `error`, também planejados, ainda não têm arquivo. Não crie outros arquivos vazios. Quando um módulo crescer, ele poderá declarar submódulos usando `structure.rs` + diretório `structure/`, por exemplo. `mod.rs` não é obrigatório.
 
-## Como trabalhar com Copilot
-
-Leia este README e todos os documentos em `docs/`. Inspecione o código existente antes de alterar. Implemente somente a próxima etapa não concluída do ROADMAP. Se faltar uma decisão de engenharia necessária, pare e pergunte; não improvise. Ao terminar, informe arquivos alterados, comandos, testes, limitações e confirme que não começou a etapa seguinte.
+As regras de trabalho para colaboradores e agentes de IA estão em [`../AGENTS.md`](../AGENTS.md).
 
 ## Integração atual
 
